@@ -1,4 +1,5 @@
 import os
+from pydantic import ValidationError
 from dotenv import load_dotenv, find_dotenv
 from google import genai
 from google.genai import types, errors
@@ -12,13 +13,12 @@ class LLMError(Exception):
     pass
 
 
-def ask_llm(prompt: str, system: str = "") -> str:
+def _generate(prompt: str, config: types.GenerateContentConfig):
     api_key = os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise LLMError("GEMINI_API_KEY is missing in the .env file.")
 
     client = genai.Client(api_key=api_key)
-    config = types.GenerateContentConfig(system_instruction=system or None)
 
     try:
         response = client.models.generate_content(
@@ -37,4 +37,28 @@ def ask_llm(prompt: str, system: str = "") -> str:
 
     if not response.text:
         raise LLMError("The AI service returned an empty answer.")
-    return response.text.strip()
+    return response
+
+
+def ask_llm(prompt: str, system: str = "") -> str:
+    config = types.GenerateContentConfig(system_instruction=system or None)
+    return _generate(prompt, config).text.strip()
+
+
+def ask_llm_structured(prompt: str, response_model, system: str = ""):
+    config = types.GenerateContentConfig(
+        system_instruction=system or None,
+        response_mime_type="application/json",
+        response_schema=response_model,
+    )
+    response = _generate(prompt, config)
+
+    if isinstance(response.parsed, response_model):
+        return response.parsed
+
+    try:
+        return response_model.model_validate_json(response.text)
+    except (ValidationError, ValueError):
+        raise LLMError("The AI answer did not match the expected format.")
+
+    
