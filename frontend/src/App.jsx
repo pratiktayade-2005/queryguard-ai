@@ -4,6 +4,8 @@ import { ShieldCheck, Sparkles, Send, ArrowUpRight } from 'lucide-react'
 import AnimatedBackground from './components/AnimatedBackground'
 import SchemaSidebar from './components/SchemaSidebar'
 import SpotlightCard from './components/SpotlightCard'
+import SqlChecker from './components/SqlChecker'
+
 
 const EXAMPLES = [
   'Top 5 customers by revenue',
@@ -172,6 +174,8 @@ export default function App() {
                 </motion.div>
               ))}
             </div>
+
+            <SqlChecker/>
           </motion.div>
         </main>
       </div>
