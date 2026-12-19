@@ -5,7 +5,8 @@ import AnimatedBackground from './components/AnimatedBackground'
 import SchemaSidebar from './components/SchemaSidebar'
 import SpotlightCard from './components/SpotlightCard'
 import SqlChecker from './components/SqlChecker'
-
+import AnswerCard from './components/AnswerCard'
+import { askQuestion } from './api'
 
 const EXAMPLES = [
   'Top 5 customers by revenue',
@@ -51,14 +52,27 @@ function useTypewriter(phrases, speed = 45, pause = 1600) {
   return text
 }
 
-
-
-
-
-
 export default function App() {
   const [value, setValue] = useState('')
   const typed = useTypewriter(EXAMPLES)
+  const [answer, setAnswer] = useState(null)
+  const [asking, setAsking] = useState(false)
+  const [askError, setAskError] = useState('')
+
+  const ask = async (text) => {
+    const question = text.trim()
+    if (question.length < 3 || asking) return
+    setAsking(true)
+    setAnswer(null)
+    setAskError('')
+    try {
+      setAnswer(await askQuestion(question))
+    } catch (e) {
+      setAskError(e.message)
+    } finally {
+      setAsking(false)
+    }
+  }
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-slate-950 font-sans text-slate-100">
@@ -93,13 +107,6 @@ export default function App() {
         </div>
       </motion.header>
 
-
-
-
-
-
-
-
       <div className="relative z-10 flex min-h-0 flex-1">
         <SchemaSidebar />
 
@@ -124,6 +131,7 @@ export default function App() {
                   <input
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && ask(value)}
                     className="w-full bg-transparent py-3 text-sm outline-none"
                   />
                   {!value && (
@@ -133,23 +141,35 @@ export default function App() {
                     </span>
                   )}
                 </div>
-                <button className="group/btn flex items-center gap-2 rounded-xl bg-linear-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/30 transition duration-300 hover:scale-105 hover:shadow-indigo-500/50 active:scale-95">
-                  Ask
+                <button
+                  onClick={() => ask(value)}
+                  disabled={asking || value.trim().length < 3}
+                  className="group/btn flex items-center gap-2 rounded-xl bg-linear-to-r from-indigo-500 to-violet-500 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/30 transition duration-300 hover:scale-105 hover:shadow-indigo-500/50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {asking ? 'Thinking...' : 'Ask'}
                   <Send className="h-4 w-4 transition duration-300 group-hover/btn:translate-x-1" />
                 </button>
               </div>
             </div>
-            <p className="mt-2 pl-2 text-xs text-slate-500">
-              The Ask button starts working when we build the AI agent.
-            </p>
 
+            {asking && (
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 px-4 py-3 text-sm text-indigo-200">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent" />
+                Working on it: writing the SQL, checking it, running it...
+              </div>
+            )}
 
+            {askError && (
+              <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                {askError}
+              </div>
+            )}
 
-
-
-
-
-
+            {answer && (
+              <div className="mt-6">
+                <AnswerCard answer={answer} />
+              </div>
+            )}
 
             <p className="mt-10 text-xs font-medium uppercase tracking-wider text-slate-500">
               Try asking
@@ -164,7 +184,10 @@ export default function App() {
                 >
                   <SpotlightCard className="rounded-xl border border-slate-800 bg-slate-900/60 transition duration-300 hover:-translate-y-1 hover:border-indigo-500/40 hover:shadow-lg hover:shadow-indigo-500/10">
                     <button
-                      onClick={() => setValue(q)}
+                      onClick={() => {
+                        setValue(q)
+                        ask(q)
+                      }}
                       className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left text-sm text-slate-300 transition group-hover:text-white"
                     >
                       <span>{q}</span>
@@ -175,12 +198,10 @@ export default function App() {
               ))}
             </div>
 
-            <SqlChecker/>
+            <SqlChecker />
           </motion.div>
         </main>
       </div>
     </div>
   )
 }
-
-

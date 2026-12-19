@@ -1,7 +1,10 @@
+
 import { useState } from 'react'
 import { ShieldCheck, AlertTriangle, Play } from 'lucide-react'
 import { validateSql, runSql } from '../api'
 import ResultTable from './ResultTable'
+import AnswerCard from './components/AnswerCard'
+import { askQuestion } from './api'
 
 const SAMPLES = [
   { label: 'Safe query', sql: 'SELECT status, COUNT(*) AS orders FROM orders GROUP BY status' },
@@ -20,6 +23,11 @@ export default function SqlChecker() {
   const [runError, setRunError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // AI Question states
+  const [answer, setAnswer] = useState(null)
+  const [asking, setAsking] = useState(false)
+  const [askError, setAskError] = useState('')
+
   const clearAnswers = () => {
     setResult(null)
     setError('')
@@ -35,6 +43,7 @@ export default function SqlChecker() {
   const check = async () => {
     setBusy(true)
     clearAnswers()
+
     try {
       setResult(await validateSql(sql))
     } catch (e) {
@@ -47,6 +56,7 @@ export default function SqlChecker() {
   const run = async () => {
     setBusy(true)
     clearAnswers()
+
     try {
       setRunResult(await runSql(sql))
     } catch (e) {
@@ -56,11 +66,30 @@ export default function SqlChecker() {
     }
   }
 
+  // Ask AI question
+  const ask = async (text) => {
+    const question = text.trim()
+    if (question.length < 3 || asking) return
+
+    setAsking(true)
+    setAnswer(null)
+    setAskError('')
+
+    try {
+      setAnswer(await askQuestion(question))
+    } catch (e) {
+      setAskError(e.message)
+    } finally {
+      setAsking(false)
+    }
+  }
+
   const disabled = !sql.trim() || busy
 
   return (
     <section className="mt-12 rounded-2xl border border-slate-800 bg-slate-900/60 p-5">
       <h3 className="text-sm font-semibold">SQL Guard playground</h3>
+
       <p className="mt-1 text-xs text-slate-400">
         Paste any SQL. Check it with the guard, or run it on the read-only database.
       </p>
@@ -93,6 +122,7 @@ export default function SqlChecker() {
         >
           Check with guard
         </button>
+
         <button
           onClick={run}
           disabled={disabled}
@@ -115,7 +145,11 @@ export default function SqlChecker() {
           <div className="flex items-center gap-2 text-sm font-medium text-emerald-300">
             <ShieldCheck className="h-4 w-4" /> Allowed
           </div>
-          <p className="mt-2 text-xs text-slate-400">This is the SQL that would run:</p>
+
+          <p className="mt-2 text-xs text-slate-400">
+            This is the SQL that would run:
+          </p>
+
           <pre className="mt-1 overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-emerald-200">
             {result.sql}
           </pre>
@@ -127,7 +161,10 @@ export default function SqlChecker() {
           <div className="flex items-center gap-2 text-sm font-medium text-red-300">
             <AlertTriangle className="h-4 w-4" /> Blocked
           </div>
-          <p className="mt-2 text-xs text-red-200">{result.reason}</p>
+
+          <p className="mt-2 text-xs text-red-200">
+            {result.reason}
+          </p>
         </div>
       )}
 
@@ -136,6 +173,7 @@ export default function SqlChecker() {
           <pre className="mt-4 overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-xs text-emerald-200">
             {runResult.sql}
           </pre>
+
           <ResultTable
             columns={runResult.columns}
             rows={runResult.rows}
@@ -144,6 +182,20 @@ export default function SqlChecker() {
           />
         </div>
       )}
+
+      {/* AI Answer Display */}
+      {askError && (
+        <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300">
+          {askError}
+        </div>
+      )}
+
+      {answer && (
+        <div className="mt-4">
+          <AnswerCard answer={answer} />
+        </div>
+      )}
+
     </section>
   )
 }

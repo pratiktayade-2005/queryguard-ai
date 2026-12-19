@@ -31,3 +31,18 @@ export async function runSql(sql) {
   }
   return body
 }
+
+export async function askQuestion(question) {
+  const res = await fetch('/api/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    throw new Error(
+      typeof body.detail === 'string' ? body.detail : 'Please type a question of 3 to 500 characters'
+    )
+  }
+  return body
+}
