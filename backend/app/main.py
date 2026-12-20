@@ -1,16 +1,27 @@
+import logging
 from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, StringConstraints
 import psycopg
 
 from app.agent import ask
 from app.database import run_safe_query
 from app.llm import LLMError
+from app.rate_limit import RateLimiter, client_key
 from app.schema_loader import get_schema
 from app.security import validate_and_sanitize_sql, SQLSecurityError
 
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+logger = logging.getLogger("queryguard")
+
 app = FastAPI(title="QueryGuard AI")
+
+ask_limiter = RateLimiter(max_calls=10, period_seconds=60)
+
+
+def limit_asks(request: Request):
+    ask_limiter.check(client_key(request))
 
 
 class SQLRequest(BaseModel):
@@ -60,11 +71,21 @@ def run_sql(request: SQLRequest):
         raise HTTPException(status_code=400, detail=str(e).splitlines()[0])
 
 
-@app.post("/api/ask")
+@app.post("/api/ask", dependencies=[Depends(limit_asks)])
 def ask_question(request: AskRequest):
     try:
-        return ask(request.question)
+        result = ask(request.question)
     except LLMError as e:
+        logger.error("ask failed, AI service problem: %s", e)
         raise HTTPException(status_code=503, detail=str(e))
     except psycopg.OperationalError:
+        logger.error("ask failed, database is not reachable")
         raise HTTPException(status_code=503, detail="Database is not reachable")
+
+    logger.info(
+        "ask status=%s attempts=%s rows=%s",
+        result["status"], result["attempts"], result["row_count"],
+    )
+    if result["status"] == "blocked":
+        logger.warning("blocked question=%r reason=%s", request.question, result["error"])
+    return result

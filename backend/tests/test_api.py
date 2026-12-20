@@ -1,5 +1,6 @@
 from decimal import Decimal
-
+import pytest 
+from app.rate_limit import RateLimiter
 import psycopg
 from fastapi.testclient import TestClient
 
@@ -7,7 +8,10 @@ from app import main
 from app.llm import LLMError
 
 client = TestClient(main.app)
-
+@pytest.fixture(autouse=True)
+def fresh_limiter(monkeypatch):
+    monkeypatch.setattr(main, "ask_limiter", RateLimiter(max_calls=1000, period_seconds=60))
+    
 FAKE_RESULT = {
     "question": "",
     "status": "ok",
